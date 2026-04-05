@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UPPBLÅSBARA DJUR - 3D Fanzine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: #0a1628;
+            color: #f0f4f8;
+            font-family: 'Space Grotesk', sans-serif;
+            overflow: hidden;
+        }
+        
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 2rem;
+        }
+        
+        .title {
+            font-family: 'Rubik Mono One', sans-serif;
+            font-size: 3vw;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            text-shadow: 0 0 20px #00f5d4, 0 0 40px #ff6b9d;
+            animation: breathe 4s ease-in-out infinite;
+        }
+        
+        @keyframes breathe {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        
+        .instructions {
+            font-size: 1.2rem;
+            color: #c8d8e8;
+            text-align: center;
+            background: rgba(10, 22, 40, 0.8);
+            padding: 1rem 2rem;
+            border: 2px solid #00f5d4;
+            border-radius: 50px;
+            align-self: center;
+        }
+        
+        .animal-name {
+            position: fixed;
+            bottom: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Rubik Mono One', sans-serif;
+            font-size: 4vw;
+            color: #ffff3f;
+            text-shadow: 0 0 30px #ff6b9d;
+            opacity: 0;
+            transition: opacity 0.5s;
+            z-index: 20;
+        }
+        
+        .animal-name.visible {
+            opacity: 1;
+        }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Space+Grotesk:wght@300;400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="canvas-container"></div>
+    
+    <div class="overlay">
+        <div class="title">UPPBLÅSBARA DJUR</div>
+        <div class="instructions">
+            Klicka för att blåsa upp • Dra för att rotera • Scrolla för att zooma
+        </div>
+    </div>
+    
+    <div class="animal-name" id="animal-name"></div>
+
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a1628);
+        scene.fog = new THREE.Fog(0x0a1628, 10, 50);
+        
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.z = 8;
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+        
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0x00f5d4, 0.5);
+        scene.add(ambientLight);
+        
+        const pointLight = new THREE.PointLight(0xff6b9d, 1, 100);
+        pointLight.position.set(10, 10, 10);
+        scene.add(pointLight);
+        
+        const pointLight2 = new THREE.PointLight(0xffff3f, 0.8, 100);
+        pointLight2.position.set(-10, -10, 5);
+        scene.add(pointLight2);
+        
+        // Materials - vinyl/glossy look
+        const vinylMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xffffff,
+            metalness: 0.1,
+            roughness: 0.2,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.1,
+            transmission: 0.1,
+            transparent: true,
+            opacity: 0.95
+        });
+        
+        const neonBlueMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x00f5d4,
+            emissive: 0x00f5d4,
+            emissiveIntensity: 0.3,
+            metalness: 0.3,
+            roughness: 0.4,
+            clearcoat: 0.8
+        });
+        
+        const neonPinkMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xff6b9d,
+            emissive: 0xff6b9d,
+            emissiveIntensity: 0.3,
+            metalness: 0.3,
+            roughness: 0.4,
+            clearcoat: 0.8
+        });
+        
+        const neonYellowMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xffff3f,
+            emissive: 0xffff3f,
+            emissiveIntensity: 0.3,
+            metalness: 0.3,
+            roughness: 0.4,
+            clearcoat: 0.8
+        });
+        
+        // Low-poly animals as inflatable spheres with deformations
+        const animals = [];
+        let currentAnimal = 0;
+        
+        // Animal 1: Inflatable Elephant
+        function createElephant() {
+            const group = new THREE.Group();
+            
+            // Body - large inflatable sphere
+            const bodyGeo = new THREE.IcosahedronGeometry(2, 1);
+            const body = new THREE.Mesh(bodyGeo, vinylMaterial.clone());
+            body.material.color.setHex(0x4a90e2);
+            body.scale.set(1, 0.8, 1);
+            body.castShadow = true;
+            group.add(body);
+            
+            // Head - smaller sphere
+            const headGeo = new THREE.IcosahedronGeometry(1, 1);
+            const head = new THREE.Mesh(headGeo, vinylMaterial.clone());
+            head.material.color.setHex(0x4a90e2);
+            head.position.set(0, 1.5, 1.5);
+            head.scale.set(0.7, 0.7, 0.8);
+            group.add(head);
+            
+            // Trunk - elongated inflatable
+            const trunkGeo = new THREE.CylinderGeometry(0.3, 0.15, 2, 8);
+            const trunk = new THREE.Mesh(trunkGeo, vinylMaterial.clone());
+            trunk.material.color.setHex(0x4a90e2);
+            trunk.position.set(0, 0.5, 2.5);
+            trunk.rotation.x = 0.3;
+            group.add(trunk);
+            
+            // Ears - flat inflatable discs
+            const earGeo = new THREE.CylinderGeometry(0.8, 0.8, 0.1, 16);
+            const leftEar = new THREE.Mesh(earGeo, vinylMaterial.clone());
+            leftEar.material.color.setHex(0x5ba0f2);
+            leftEar.position.set(-1, 1.5, 1.5);
+            leftEar.rotation.y = 0.5;
+            leftEar.scale.set(1, 1, 0.3);
+            group.add(leftEar);
+            
+            const rightEar = leftEar.clone();
+            rightEar.position.set(1, 1.5, 1.5);
+            rightEar.rotation.y = -0.5;
+            group.add(rightEar);
+            
+            // Eyes - neon accents
+            const eyeGeo = new THREE.SphereGeometry(0.15, 8, 8);
+            const leftEye = new THREE.Mesh(eyeGeo, neonPinkMaterial);
+            leftEye.position.set(-0.3, 1.7, 2);
+            group.add(leftEye);
+            
+            const rightEye = leftEye.clone();
+            rightEye.position.set(0.3, 1.7, 2);
+            group.add(rightEye);
+            
+            // Legs - stubby inflatables
+            const legGeo = new THREE.CylinderGeometry(0.4, 0.4, 1.5, 8);
+            const positions = [
+                [-1, -1.5, -0.5],
+                [1, -1.5, -0.5],
+                [-1, -1.5, 0.5],
+                [1, -1.5, 0.5]
+            ];
+            
+            positions.forEach(pos => {
+                const leg = new THREE.Mesh(legGeo, vinylMaterial.clone());
+                leg.material.color.setHex(0x4a90e2);
+                leg.position.set(...pos);
+                group.add(leg);
+            });
+            
+            group.userData = {
+                name: "Den Uppblåsba Elefanten",
+                description: "Minns Afrika den aldrig besökt"
+            };
+            
+            return group;
+        }
+        
+        // Animal 2: Inflatable Pufferfish
+        function createPufferfish() {
+            const group = new THREE.Group();
+            
+            // Spiky body
+            const bodyGeo = new THREE.IcosahedronGeometry(2, 2);
+            const body = new THREE.Mesh(bodyGeo, neonYellowMaterial.clone());
+            body.material.color.setHex(0xffff3f);
+            body.scale.set(1, 0.9, 1);
+            body.castShadow = true;
+            group.add(body);
+            
+            // Spikes - cones
+            const spikeGeo = new THREE.ConeGeometry(0.1, 0.5, 4);
+            for (let i = 0; i < 30; i++) {
+                const spike = new THREE.Mesh(spikeGeo, neonYellowMaterial);
+                const phi = Math.random() * Math.PI * 2;
+                const theta = Math.random() * Math.PI;
+                const r = 2;
+                
+                spike.position.x = r * Math.sin(theta) * Math.cos(phi);
+                spike.position.y = r * Math.sin(theta) * Math.sin(phi);
+                spike.position.z = r * Math.cos(theta);
+                
+                spike.lookAt(0, 0, 0);
+                spike.rotation.x += Math.PI;
+                
+                group.add(spike);
+            }
+            
+            // Eyes
+            const eyeGeo = new THREE.SphereGeometry(0.3, 8, 8);
+            const leftEye = new THREE.Mesh(eyeGeo, neonPinkMaterial);
+            leftEye.position.set(-0.8, 0.5, 1.5);
+            group.add(leftEye);
+            
+            const rightEye = leftEye.clone();
+            rightEye.position.set(0.8, 0.5, 1.5);
+            group.add(rightEye);
+            
+            // Fins
+            const finGeo = new THREE.ConeGeometry(0.3, 0.8, 3);
+            const leftFin = new THREE.Mesh(finGeo, neonYellowMaterial);
+            leftFin.position.set(-1.5, 0, 0);
+            leftFin.rotation.z = 1;
+            leftFin.rotation.y = 0.5;
+            group.add(leftFin);
+            
+            const rightFin = leftFin.clone();
+            rightFin.position.set(1.5, 0, 0);
+            rightFin.rotation.z = -1;
+            rightFin.rotation.y = -0.5;
+            group.add(rightFin);
+            
+            group.userData = {
+                name: "Kugelfisken",
+                description: "Den som brister när rädslan sväller"
+            };
+            
+            return group;
+        }
+        
+        // Animal 3: Inflatable Swan
+        function createSwan() {
+            const group = new THREE.Group();
+            
+            // Body - elongated inflatable
+            const bodyGeo = new THREE.SphereGeometry(1.5, 16, 16);
+            const body = new THREE.Mesh(bodyGeo, vinylMaterial.clone());
+            body.material.color.setHex(0xf0f4f8);
+            body.scale.set(1.2, 0.8, 0.9);
+            group.add(body);
+            
+            // Neck - tall cylinder
+            const neckGeo = new THREE.CylinderGeometry(0.4, 0.6, 3, 12);
+            const neck = new THREE.Mesh(neckGeo, vinylMaterial.clone());
+            neck.material.color.setHex(0xf0f4f8);
+            neck.position.set(0, 2, 1);
+            neck.rotation.x = -0.3;
+            group.add(neck);
+            
+            // Head
+            const headGeo = new THREE.SphereGeometry(0.6, 12, 12);
+            const head = new THREE.Mesh(headGeo, vinylMaterial.clone());
+            head.material.color.setHex(0xf0f4f8);
+            head.position.set(0, 3.5, 1.5);
+            group.add(head);
+            
+            // Beak
+            const beakGeo = new THREE.ConeGeometry(0.15, 0.6, 8);
+            const beak = new THREE.Mesh(beakGeo, neonOrangeMaterial);
+            beak.position.set(0, 3.5, 2);
+            beak.rotation.x = 1.6;
+            group.add(beak);
+            
+            // Eyes
+            const eyeGeo = new THREE.SphereGeometry(0.1, 8, 8);
+            const leftEye = new THREE.Mesh(eyeGeo, neonBlueMaterial);
+            leftEye.position.set(-0.2, 3.6, 1.8);
+            group.add(leftEye);
+            
+            const rightEye = leftEye.clone();
+            rightEye.position.set(0.2, 3.6, 1.8);
+            group.add(rightEye);
+            
+            // Wings
+            const wingGeo = new THREE.SphereGeometry(1.2, 12, 8);
+            const leftWing = new THREE.Mesh(wingGeo, vinylMaterial.clone());
+            leftWing.material.color.setHex(0xe8eef4);
+            leftWing.position.set(-1.2, 0.3, 0);
+            leftWing.scale.set(0.3, 1, 0.8);
+            leftWing.rotation.z = 0.2;
+            group.add(leftWing);
+            
+            const rightWing = leftWing.clone();
+            rightWing.position.set(1.2, 0.3, 0);
+            rightWing.rotation.z = -0.2;
+            group.add(rightWing);
+            
+            group.userData = {
+                name: "Svanen Som Inte Flyger",
+                description: "För tung för sin egen luft"
+            };
+            
+            return group;
+        }
+        
+        // Create animals
+        const elephant = createElephant();
+        const pufferfish = createPufferfish();
+        const swan = createSwan();
+        
+        animals.push(elephant, pufferfish, swan);
+        
+        // Add first animal to scene
+        scene.add(animals[0]);
+        showAnimalName(animals[0].userData.name);
+        
+        // Mouse interaction
+        let isInflating = false;
+        let targetScale = 1;
+        let currentScale = 1;
+        
+        function onMouseClick(event) {
+            isInflating = true;
+            targetScale = Math.min(currentScale + 0.5, 3);
+            
+            // Change animal on triple click
+            if (event.detail === 3) {
+                scene.remove(animals[currentAnimal]);
+                currentAnimal = (currentAnimal + 1) % animals.length;
+                scene.add(animals[currentAnimal]);
+                currentScale = 1;
+                targetScale = 1;
+                animals[currentAnimal].scale.set(1, 1, 1);
+                showAnimalName(animals[currentAnimal].userData.name);
+            }
+        }
+        
+        function showAnimalName(name) {
+            const nameEl = document.getElementById('animal-name');
+            nameEl.textContent = name;
+            nameEl.classList.add('visible');
+            setTimeout(() => {
+                nameEl.classList.remove('visible');
+            }, 3000);
+        }
+        
+        window.addEventListener('click', onMouseClick);
+        
+        // Mouse movement for rotation
+        let mouseX = 0;
+        let mouseY = 0;
+        
+        window.addEventListener('mousemove', (event) => {
+            mouseX = (event.clientX / window.innerWidth) * 2 - 1;
+            mouseY = (event.clientY / window.innerHeight) * 2 - 1;
+        });
+        
+        // Scroll for zoom
+        window.addEventListener('wheel', (event) => {
+            camera.position.z += event.deltaY * 0.01;
+            camera.position.z = Math.max(3, Math.min(15, camera.position.z));
+        });
+        
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const animal = animals[currentAnimal];
+            
+            // Inflation animation
+            if (isInflating) {
+                currentScale += (targetScale - currentScale) * 0.1;
+                animal.scale.set(currentScale, currentScale, currentScale);
+                
+                if (Math.abs(targetScale - currentScale) < 0.01) {
+                    isInflating = false;
+                }
+            }
+            
+            // Idle animation - gentle breathing
+            const time = Date.now() * 0.001;
+            animal.position.y = Math.sin(time) * 0.2;
+            animal.rotation.y = mouseX * 0.5;
+            animal.rotation.x = mouseY * 0.3;
+            
+            // Subtle pulse
+            const pulse = 1 + Math.sin(time * 2) * 0.02;
+            animal.scale.multiplyScalar(pulse);
+            
+            renderer.render(scene, camera);
+        }
+        
+        animate();
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+        
+        // Add neon orange material
+        const neonOrangeMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xff6b35,
+            emissive: 0xff6b35,
+            emissiveIntensity: 0.3,
+            metalness: 0.3,
+            roughness: 0.4,
+            clearcoat: 0.8
+        });
+    </script>
+</body>
+</html>
